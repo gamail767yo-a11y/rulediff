@@ -32,3 +32,44 @@ jobs:
             --base refs/heads/baseline --candidate refs/heads/candidate \
             --directory services/editor/src/component --budget 18 --format json > "$scratch/report.json"
           test -s "$scratch/report.json"
+      - name: Build and verify native Linux release CLI
+        if: runner.os == 'Linux' && runner.arch == 'X64'
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(uname -m)" = x86_64
+          cargo build --release --locked
+          scratch=$(mktemp -d "$RUNNER_TEMP/rulediff-release.XXXXXX")
+          scratch=$(cd "$scratch" && pwd -P)
+          repo=$(sh fixtures/build.sh "$scratch/case")
+          stage="$scratch/package"
+          mkdir -p "$stage"
+          cp target/release/rulediff README.md LICENSE "$stage/"
+          binary="$stage/rulediff"
+          # Independent hand-calculated fixture comparisons through the packaged binary.
+          python3 scripts/compare.py "$binary"
+          args=(compare --repo "$repo" --base refs/heads/baseline --candidate refs/heads/candidate)
+          status=0
+          "$binary" "${args[@]}" --directory services/editor/src/component --budget 18 --format json --check-budget > "$scratch/clipped.json" || status=$?
+          test "$status" -eq 1
+          python3 -c 'import json,sys; r=json.load(open(sys.argv[1])); assert r["schema_version"] == 1 and r["complete"] is True; assert r["candidate"]["used_bytes"] == 18; assert any(row["truncated"] for row in r["candidate"]["rows"])' "$scratch/clipped.json"
+          "$binary" "${args[@]}" --directory services/editor/src/component --budget 32768 --format json --check-budget > "$scratch/fits.json"
+          python3 -c 'import json,sys; r=json.load(open(sys.argv[1])); assert r["complete"] is True; assert not any(row["truncated"] for row in r["candidate"]["rows"])' "$scratch/fits.json"
+          status=0
+          "$binary" "${args[@]}" --directory services/tree --budget 32768 --format json --check-budget > "$scratch/unknown.json" || status=$?
+          test "$status" -eq 3
+          python3 -c 'import json,sys; r=json.load(open(sys.argv[1])); assert r["candidate"]["complete"] is False' "$scratch/unknown.json"
+          echo "Packaged RuleDiff candidate budget gate verified: clipped=1, complete=0, unsupported=3"
+          dist="$RUNNER_TEMP/rulediff-dist"
+          mkdir -p "$dist"
+          archive=rulediff-linux-x86_64.tar.gz
+          tar -czf "$dist/$archive" -C "$stage" rulediff README.md LICENSE
+          (cd "$dist" && sha256sum "$archive" > "$archive.sha256" && sha256sum -c "$archive.sha256")
+      - name: Upload tested native Linux CLI package
+        if: github.event_name == 'push' && runner.os == 'Linux' && runner.arch == 'X64'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: rulediff-linux-x86_64
+          path: ${{ runner.temp }}/rulediff-dist/*
+          if-no-files-found: error
+          retention-days: 30
