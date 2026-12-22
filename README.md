@@ -1,5 +1,7 @@
 # RuleDiff
 
+[View the recorded comparison — no installation](https://gamail767yo-a11y.github.io/rulediff/) · [Download release v0.2.0](https://github.com/gamail767yo-a11y/rulediff/releases/tag/v0.2.0)
+
 **Review which repository instructions would change for a chosen directory.**
 
 RuleDiff is a local Rust CLI for comparing a specific repository’s
