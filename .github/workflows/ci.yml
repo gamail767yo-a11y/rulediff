@@ -1,0 +1,34 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install 1.100.1 --profile minimal --component rustfmt --component clippy
+      - run: cargo test --locked
+      - name: Verify the synthetic report
+        shell: bash
+        run: |
+          set -euo pipefail
+          scratch=$(mktemp -d "${RUNNER_TEMP}/rulediff-demo.XXXXXX")
+          scratch=$(cd "$scratch" && pwd -P)
+          repo=$(sh fixtures/build.sh "$scratch/case")
+          cargo run --locked -- compare --repo "$repo" \
+            --base refs/heads/baseline --candidate refs/heads/candidate \
+            --directory services/editor/src/component --budget 18 --format json > "$scratch/report.json"
+          test -s "$scratch/report.json"
