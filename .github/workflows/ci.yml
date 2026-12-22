@@ -56,7 +56,7 @@ jobs:
           "$binary" "${args[@]}" --directory services/editor/src/component --budget 32768 --format json --check-budget > "$scratch/fits.json"
           python3 -c 'import json,sys; r=json.load(open(sys.argv[1])); assert r["complete"] is True; assert not any(row["truncated"] for row in r["candidate"]["rows"])' "$scratch/fits.json"
           status=0
-          "$binary" "${args[@]}" --directory services/tree --budget 32768 --format json --check-budget > "$scratch/unknown.json" || status=$?
+          "$binary" compare --repo "$repo" --base refs/heads/candidate --candidate refs/heads/baseline --directory services/link --budget 32768 --format json --check-budget > "$scratch/unknown.json" || status=$?
           test "$status" -eq 3
           python3 -c 'import json,sys; r=json.load(open(sys.argv[1])); assert r["candidate"]["complete"] is False' "$scratch/unknown.json"
           echo "Packaged RuleDiff candidate budget gate verified: clipped=1, complete=0, unsupported=3"
