@@ -17,6 +17,8 @@ RuleDiff does not inspect an agent session, personal instructions, private
 runtime files or prompt history. It does not execute instruction text,
 invoke hooks, clone/fetch repositories or change the working tree.
 
+[Worked example: A changed instruction can still be invisible](docs/field-note.md)
+
 ## Why a raw file diff is not enough
 
 The committed synthetic fixture for `services/editor/src/component` makes two easily missed cases reproducible. With an 18-byte budget:
