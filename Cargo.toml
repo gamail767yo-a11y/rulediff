@@ -1,11 +1,15 @@
 [package]
 name = "rulediff"
-version = "0.2.0"
+version = "0.2.1"
 edition = "2021"
 rust-version = "1.85"
 license = "MIT"
 description = "Compare projected Codex project guidance across two committed Git trees."
-publish = false
+repository = "https://github.com/gamail767yo-a11y/rulediff"
+homepage = "https://gamail767yo-a11y.github.io/rulediff/"
+readme = "README.md"
+keywords = ["git", "cli", "codex", "agents", "configuration"]
+categories = ["command-line-utilities", "development-tools"]
 
 [dependencies]
 serde = { version = "=1.0.219", features = ["derive"] }
