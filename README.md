@@ -73,6 +73,52 @@ to stdout for exits 1 and 3; the diagnostic goes to stderr. This is a candidate
 budget check, not a check for differences from the baseline, semantic conflicts,
 or actual runtime loading. See the [0.2 investigation](docs/updates-0.2.md).
 
+### Use the budget gate in CI
+
+Run this Bash step from the root of a trusted local checkout with `rulediff`
+on PATH. Set `RULEDIFF_BASE` and `RULEDIFF_CANDIDATE` to commits or refs
+that already exist in that checkout, and `RULEDIFF_DIRECTORY` to the
+repository-relative scope to check.
+
+```bash
+set -eu
+repo=$(pwd -P)
+report_dir=$(mktemp -d "${TMPDIR:-/tmp}/rulediff-ci.XXXXXX")
+report_dir=$(cd "$report_dir" && pwd -P)
+report="$report_dir/report.json"
+
+status=0
+rulediff compare --repo "$repo" \
+  --base "${RULEDIFF_BASE:-refs/heads/main}" \
+  --candidate "${RULEDIFF_CANDIDATE:-HEAD}" \
+  --directory "${RULEDIFF_DIRECTORY:-services/payments}" \
+  --budget "${RULEDIFF_BUDGET:-32768}" --format json --check-budget \
+  > "$report" || status=$?
+
+case "$status" in
+  0) printf 'Candidate is within budget.\n' ;;
+  1) printf 'Candidate exceeds its budget; inspect the local report.\n' >&2 ;;
+  3) printf 'Candidate scope is incomplete; no budget verdict.\n' >&2 ;;
+  *) printf 'RuleDiff failed (exit %s); a report may not be available.\n' "$status" >&2 ;;
+esac
+printf 'Local report path: %s\n' "$report"
+exit "$status"
+```
+
+Exit 1 and exit 3 both fail the step and retain the JSON report for local
+inspection. Do not configure automatic artifact uploads for this path:
+reports can contain private repository-relative filenames. This gates only
+the candidate byte budget, not the meaning of the instructions or whether an
+agent will load them at runtime.
+
+With the [synthetic fixture below](#try-it-on-the-synthetic-calibration-repository),
+set the base to `refs/heads/baseline`, candidate to `refs/heads/candidate`, scope
+to `services/editor/src/component`, and budget to 18. RuleDiff reports
+`rulediff: candidate budget clipped or skipped bytes in 3 selected file(s)`
+and exits 1. Set the scope to `services/link` and swap the refs so that the
+baseline snapshot's unsupported entry is in the candidate. RuleDiff reports
+`rulediff: candidate budget check is inconclusive` and exits 3.
+
 ## Try it on the synthetic calibration repository
 
 ```sh
