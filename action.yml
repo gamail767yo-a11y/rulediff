@@ -1,0 +1,53 @@
+name: 'RuleDiff Instruction Budget Gate'
+description: 'Check the instruction byte budget for a directory at two local revisions.'
+branding:
+  icon: 'check-circle'
+  color: 'blue'
+inputs:
+  base:
+    description: 'Baseline local commit or full ref. Defaults to PR base or previous push commit.'
+    required: false
+    default: ''
+  candidate:
+    description: 'Candidate local commit or full ref. Defaults to PR head or current commit.'
+    required: false
+    default: ''
+  directory:
+    description: 'Repository-relative instruction scope.'
+    required: false
+    default: '.'
+  budget:
+    description: 'Candidate byte budget.'
+    required: false
+    default: '32768'
+outputs:
+  verdict:
+    description: 'Fixed, non-sensitive gate outcome (see README).'
+    value: ${{ steps.gate.outputs.verdict }}
+runs:
+  using: composite
+  steps:
+    - name: Build the pinned action source
+      id: build
+      shell: bash
+      env:
+        ACTION_ROOT: ${{ github.action_path }}
+        RUSTUP_TOOLCHAIN: stable
+      run: |
+        set -eu
+        umask 077
+        cd -- "$ACTION_ROOT"
+        target="$(mktemp -d "$RUNNER_TEMP/action-cli.XXXXXXXX")"
+        cargo build --locked --target-dir "$target" --bin rulediff
+        printf 'binary=%s\n' "$target/debug/rulediff" >> "$GITHUB_OUTPUT"
+    - name: Run the check
+      id: gate
+      shell: bash
+      env:
+        ACTION_ROOT: ${{ github.action_path }}
+        GATE_CLI: ${{ steps.build.outputs.binary }}
+        GATE_BASE: ${{ inputs.base || github.event.pull_request.base.sha || github.event.before }}
+        GATE_CANDIDATE: ${{ inputs.candidate || github.event.pull_request.head.sha || github.sha }}
+        GATE_DIRECTORY: ${{ inputs.directory }}
+        GATE_BUDGET: ${{ inputs.budget }}
+      run: python3 -I "$ACTION_ROOT/scripts/action_gate.py"

@@ -17,6 +17,31 @@ RuleDiff does not inspect an agent session, personal instructions, private
 runtime files or prompt history. It does not execute instruction text,
 invoke hooks, clone/fetch repositories or change the working tree.
 
+## Use as a GitHub Action
+
+Add `uses: gamail767yo-a11y/rulediff@e2231761e37cf00ee8d0ed324817b9194cc8b8d6` after a full checkout. On pull requests the default revisions are the event's base and head commits. On ordinary pushes they are the previous and current commit. With manual events, new branches, missing history, or unusual refs, pass two existing local commits explicitly through `with.base` and `with.candidate`; unavailable revisions fail, not pass.
+
+```yaml
+name: Instruction byte budget
+on: [pull_request]
+permissions: { contents: read }
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with: { fetch-depth: 0, persist-credentials: false }
+      - uses: gamail767yo-a11y/rulediff@e2231761e37cf00ee8d0ed324817b9194cc8b8d6
+        with:
+          directory: .
+          budget: '32768'
+```
+
+The action builds only its own pinned source with the committed Cargo.lock. Requires Linux, Bash, Git, Python 3 and stable Rust 1.85+; the first build downloads locked crates. No tokens, write permissions, instruction execution, automatic uploads or raw report output. Use a clean ordinary checkout, not a linked worktree or a repo using external Git config includes. Do not supply secrets or use `pull_request_target`.
+
+The step succeeds only for `within-budget`; `over-budget`, `configuration-error` and `incomplete` fail. The optional `verdict` output exposes that fixed label when the CLI runs. This checks only the **candidate byte budget for one scope**, not semantic correctness, agent behavior, or approval of PR changes. To inspect differences, run the CLI locally. Pin third-party actions to reviewed full commit SHAs as shown; inspect updates before changing the pin.
+
 ## Why a raw file diff is not enough
 
 The committed synthetic fixture for `services/editor/src/component` makes two easily missed cases reproducible. With an 18-byte budget:

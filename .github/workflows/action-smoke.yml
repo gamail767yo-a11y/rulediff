@@ -1,0 +1,27 @@
+name: Action smoke
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  smoke:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - name: Check a synthetic baseline through the composite action
+        id: gate
+        uses: ./
+        with:
+          base: HEAD
+          candidate: HEAD
+          directory: .
+      - name: Verify the public output
+        env:
+          VERDICT: ${{ steps.gate.outputs.verdict }}
+        run: test "$VERDICT" = within-budget
+      - name: Exercise all four gate statuses on two generated commits
+        run: |
+          cargo +stable build --locked
+          python3 -I scripts/test_action.py target/debug/rulediff
