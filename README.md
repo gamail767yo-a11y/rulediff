@@ -13,6 +13,19 @@ RuleDiff does not inspect an agent session, personal instructions, private
 runtime files or prompt history. It does not execute instruction text,
 invoke hooks, clone/fetch repositories or change the working tree.
 
+## Why a raw file diff is not enough
+
+The committed synthetic fixture for `services/editor/src/component` makes two easily missed cases reproducible. With an 18-byte budget:
+
+| Source (in order) | Baseline | Candidate |
+| --- | --- | --- |
+| Root `AGENTS.md` | 5 bytes, visible text | 5 bytes, changed visible text |
+| `services/AGENTS.override.md` | 7 bytes, masks ordinary file | 7 bytes, unchanged; edited ordinary file stays masked |
+| `services/editor/AGENTS.md` | 6 bytes admitted | 6 bytes admitted; different suffix is clipped |
+| Deeper levels | no bytes left | no bytes left |
+
+A raw Git diff identifies edited files; RuleDiff explains which selected source and visible prefix differ in the chosen scope. This table summarizes the **included synthetic fixture**, not a live agent run. [Reproduce it](#try-it-on-the-synthetic-calibration-repository) · [Fixture details](fixtures/README.md) · [Independent comparison](docs/comparison.md).
+
 ## Build from source
 
 Use Git on PATH and the Rust/Cargo toolchain pinned by the checkout to
@@ -20,6 +33,8 @@ Use Git on PATH and the Rust/Cargo toolchain pinned by the checkout to
 source directory:
 
 ```sh
+git clone https://github.com/gamail767yo-a11y/rulediff.git
+cd rulediff
 cargo build --locked
 cargo run --locked -- compare \
   --repo /absolute/path/to/your-checkout \
