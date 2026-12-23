@@ -651,3 +651,20 @@ fn duplicate_gate_flag_is_an_input_error_before_any_report() {
     assert_eq!(Some(2), result.status.code());
     assert!(result.stdout.is_empty());
 }
+
+#[test]
+fn identical_commit_keeps_incomplete_evidence_and_exit_code() {
+    let f = Fixture::new();
+    let out = f
+        .command(BASE, BASE, "services/link", None, "json")
+        .arg("--check-budget")
+        .output()
+        .unwrap();
+    assert_eq!(out.status.code(), Some(3));
+    let report: Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert_eq!(report["complete"], false);
+    assert_eq!(report["base"], report["candidate"]);
+    let unknown = change(&report, "services/link");
+    assert!(unknown["raw_content_changed"].is_null());
+    assert!(unknown["visible_prefix_changed"].is_null());
+}

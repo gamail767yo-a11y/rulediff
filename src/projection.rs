@@ -43,18 +43,20 @@ fn join(directory: &str, leaf: &str) -> String {
     }
 }
 
-#[derive(PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 enum RawDoc {
     Absent,
     Known(String),
     Unknown,
 }
 
+#[derive(Clone)]
 struct Observation {
     raw: RawDoc,
     exposed: Option<String>,
 }
 
+#[derive(Clone)]
 pub struct Projected {
     snapshot: Snapshot,
     observations: Vec<Observation>,

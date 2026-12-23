@@ -151,8 +151,15 @@ fn run(opts: Options) -> Result<u8, &'static str> {
         )
         .map_err(|_| "could not inspect the committed instruction paths")
     };
+    // Both refs have already been resolved and verified. Reuse a projection
+    // only for an identical immutable commit, directory and byte budget.
+    let same_commit = base == candidate;
     let base = inspect(&base)?;
-    let candidate = inspect(&candidate)?;
+    let candidate = if same_commit {
+        base.clone()
+    } else {
+        inspect(&candidate)?
+    };
     let result = compare(opts.directory, opts.budget, base, candidate);
     let rendered = render(&result, &opts.format)?;
     io::stdout()
