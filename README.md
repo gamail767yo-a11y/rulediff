@@ -30,6 +30,17 @@ The committed synthetic fixture for `services/editor/src/component` makes two ea
 
 A raw Git diff identifies edited files; RuleDiff explains which selected source and visible prefix differ in the chosen scope. This table summarizes the **included synthetic fixture**, not a live agent run. [Reproduce it](#try-it-on-the-synthetic-calibration-repository) · [Fixture details](fixtures/README.md) · [Independent comparison](docs/comparison.md).
 
+## Install with Homebrew
+
+On macOS or Linux, the [project tap](https://github.com/gamail767yo-a11y/homebrew-tap/blob/main/Formula/rulediff.rb) builds RuleDiff from tagged source. Try it on an isolated synthetic Git repository, without pointing it at your own checkout:
+
+```sh
+brew install gamail767yo-a11y/tap/rulediff
+brew test gamail767yo-a11y/tap/rulediff
+```
+
+The test compares `HEAD` with itself and checks for a complete report with no changes.
+
 ## Build from source
 
 Use Git on PATH and the Rust/Cargo toolchain pinned by the checkout to
