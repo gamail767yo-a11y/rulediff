@@ -6,7 +6,13 @@ static NEXT: AtomicUsize = AtomicUsize::new(0);
 struct Fixture(PathBuf);
 impl Fixture {
     fn new(format: &str) -> Self {
-        let dir = std::env::temp_dir().join(format!(
+        // Canonicalize only the Unix test harness's own temporary parent.
+        // macOS exposes /var as a symlink; real checkout paths remain subject
+        // to the original no-symlink policy. Keep native Windows paths intact.
+        let system_tmp = std::env::temp_dir();
+        #[cfg(unix)]
+        let system_tmp = system_tmp.canonicalize().expect("physical temp directory");
+        let dir = system_tmp.join(format!(
             "rulediff-test-{}-{}",
             std::process::id(),
             NEXT.fetch_add(1, Ordering::Relaxed)
