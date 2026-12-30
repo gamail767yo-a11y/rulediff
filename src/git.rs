@@ -470,8 +470,20 @@ impl GitRepo {
     }
 
     pub fn document(&self, commit: &str, path: &str, prefix_limit: usize) -> Result<Doc, GitError> {
+        self.document_with_fallbacks(commit, path, prefix_limit, &crate::projection::FallbackNames::default())
+    }
+
+    pub fn document_with_fallbacks(
+        &self,
+        commit: &str,
+        path: &str,
+        prefix_limit: usize,
+        fallbacks: &crate::projection::FallbackNames,
+    ) -> Result<Doc, GitError> {
         let leaf = path.rsplit('/').next();
-        if !matches!(leaf, Some("AGENTS.md" | "AGENTS.override.md")) {
+        if !matches!(leaf, Some("AGENTS.md" | "AGENTS.override.md"))
+            && !leaf.is_some_and(|leaf| fallbacks.as_slice().iter().any(|name| name == leaf))
+        {
             return Err(GitError::InvalidPath);
         }
         if prefix_limit > MAX_PREFIX_BYTES {
