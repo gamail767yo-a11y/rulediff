@@ -1,5 +1,5 @@
 use rulediff::git::GitRepo;
-use rulediff::model::{Snapshot, State};
+use rulediff::model::{Report, Snapshot, State};
 use rulediff::projection::{compare, directory_chain, project, DEFAULT_BUDGET, MAX_BUDGET};
 use rulediff::report::render;
 use std::collections::BTreeMap;
@@ -12,7 +12,7 @@ const HELP: &str = "\
 RuleDiff — compare committed project instruction selection offline.
 
 Usage:
-  rulediff compare --repo PATH --base REF --candidate REF --directory REL [--budget N] [--format text|json|html] [--check-budget]
+  rulediff compare --repo PATH --base REF --candidate REF --directory REL [--budget N] [--format text|json|html] [--check-budget | --check-visible-drift]
   rulediff --help
   rulediff --version
 
@@ -20,6 +20,8 @@ Use . for the repository root and refs/heads/ or refs/tags/ for named Git refs.
 Default cumulative budget: 32768 bytes. Maximum: 1048576 bytes.
 Exit 0 means a report was produced, not that runtime instructions were verified.
 With --check-budget: 1 means candidate bytes were clipped or skipped; 3 means an incomplete candidate.
+With --check-visible-drift: 1 means visible projected instruction content changed; 3 means either projection is incomplete.
+The two gates are mutually exclusive. Neither verifies runtime loading or obedience.
 ";
 
 struct Options {
@@ -30,6 +32,7 @@ struct Options {
     budget: usize,
     format: String,
     check_budget: bool,
+    check_visible_drift: bool,
 }
 
 impl Options {
@@ -41,13 +44,21 @@ impl Options {
         }
         let mut pairs = BTreeMap::<String, OsString>::new();
         let mut check_budget = false;
+        let mut check_visible_drift = false;
         while let Some(flag) = args.next() {
             let flag = flag.into_string().map_err(|_| INVALID)?;
             if flag == "--check-budget" {
-                if check_budget {
+                if check_budget || check_visible_drift {
                     return Err(INVALID);
                 }
                 check_budget = true;
+                continue;
+            }
+            if flag == "--check-visible-drift" {
+                if check_budget || check_visible_drift {
+                    return Err(INVALID);
+                }
+                check_visible_drift = true;
                 continue;
             }
             if !matches!(
@@ -102,6 +113,7 @@ impl Options {
             budget,
             format,
             check_budget,
+            check_visible_drift,
         })
     }
 }
@@ -126,6 +138,33 @@ fn check_candidate_budget(candidate: &Snapshot) -> u8 {
         let _ = writeln!(
             io::stderr(),
             "rulediff: candidate budget clipped or skipped bytes in {lost_paths} selected file(s)"
+        );
+        return 1;
+    }
+    0
+}
+
+fn check_visible_drift(report: &Report) -> u8 {
+    // A partially observed change does not establish a full-scope verdict.
+    // Defensively treat any unknown visible comparison as inconclusive.
+    if !report.complete
+        || report
+            .changes
+            .iter()
+            .any(|change| change.visible_prefix_changed.is_none())
+    {
+        let _ = writeln!(io::stderr(), "rulediff: visible drift check is inconclusive");
+        return 3;
+    }
+    let changed = report
+        .changes
+        .iter()
+        .filter(|change| change.visible_prefix_changed == Some(true))
+        .count();
+    if changed > 0 {
+        let _ = writeln!(
+            io::stderr(),
+            "rulediff: visible projected instructions changed in {changed} directory level(s)"
         );
         return 1;
     }
@@ -161,6 +200,8 @@ fn run(opts: Options) -> Result<u8, &'static str> {
         .map_err(|_| "could not write the report")?;
     Ok(if opts.check_budget {
         check_candidate_budget(&result.candidate)
+    } else if opts.check_visible_drift {
+        check_visible_drift(&result)
     } else {
         0
     })
