@@ -1,7 +1,7 @@
 use rulediff::git::GitRepo;
 use rulediff::model::{Snapshot, State};
-use rulediff::projection::{compare, directory_chain, project, DEFAULT_BUDGET, MAX_BUDGET};
-use rulediff::report::render;
+use rulediff::projection::{compare, directory_chain, project_with_fallbacks, FallbackNames, DEFAULT_BUDGET, MAX_BUDGET};
+use rulediff::report::render_with_fallbacks;
 use std::collections::BTreeMap;
 use std::ffi::OsString;
 use std::io::{self, Write};
@@ -12,12 +12,12 @@ const HELP: &str = "\
 RuleDiff — compare committed project instruction selection offline.
 
 Usage:
-  rulediff compare --repo PATH --base REF --candidate REF --directory REL [--budget N] [--format text|json|html] [--check-budget]
+  rulediff compare --repo PATH --base REF --candidate REF --directory REL [--fallback NAME]... [--budget N] [--format text|json|html] [--check-budget]
   rulediff --help
   rulediff --version
 
 Use . for the repository root and refs/heads/ or refs/tags/ for named Git refs.
-Default cumulative budget: 32768 bytes. Maximum: 1048576 bytes.
+Optional --fallback NAME can be repeated in priority order (up to eight plain Markdown basenames).\nDefault cumulative budget: 32768 bytes. Maximum: 1048576 bytes.
 Exit 0 means a report was produced, not that runtime instructions were verified.
 With --check-budget: 1 means candidate bytes were clipped or skipped; 3 means an incomplete candidate.
 ";
@@ -30,6 +30,7 @@ struct Options {
     budget: usize,
     format: String,
     check_budget: bool,
+    fallbacks: FallbackNames,
 }
 
 impl Options {
@@ -41,6 +42,7 @@ impl Options {
         }
         let mut pairs = BTreeMap::<String, OsString>::new();
         let mut check_budget = false;
+        let mut fallbacks = FallbackNames::default();
         while let Some(flag) = args.next() {
             let flag = flag.into_string().map_err(|_| INVALID)?;
             if flag == "--check-budget" {
@@ -48,6 +50,10 @@ impl Options {
                     return Err(INVALID);
                 }
                 check_budget = true;
+                continue;
+            }
+            if flag == "--fallback" {
+                fallbacks.push(args.next().ok_or(INVALID)?.into_string().map_err(|_| INVALID)?)?;
                 continue;
             }
             if !matches!(
@@ -102,6 +108,7 @@ impl Options {
             budget,
             format,
             check_budget,
+            fallbacks,
         })
     }
 }
@@ -143,18 +150,19 @@ fn run(opts: Options) -> Result<u8, &'static str> {
         .resolve(&opts.candidate)
         .map_err(|_| "could not resolve the requested candidate commit")?;
     let inspect = |commit: &str| {
-        project(
+        project_with_fallbacks(
             &directories,
             opts.budget,
+            &opts.fallbacks,
             |directory| repo.directory(commit, directory),
-            |path, limit| repo.document(commit, path, limit),
+            |path, limit| repo.document_with_fallbacks(commit, path, limit, &opts.fallbacks),
         )
         .map_err(|_| "could not inspect the committed instruction paths")
     };
     let base = inspect(&base)?;
     let candidate = inspect(&candidate)?;
     let result = compare(opts.directory, opts.budget, base, candidate);
-    let rendered = render(&result, &opts.format)?;
+    let rendered = render_with_fallbacks(&result, &opts.format, &opts.fallbacks)?;
     io::stdout()
         .lock()
         .write_all(rendered.as_bytes())

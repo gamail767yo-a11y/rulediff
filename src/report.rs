@@ -119,9 +119,9 @@ fn difference_json(change: &Change) -> Value {
     })
 }
 
-fn json_report(report: &Report) -> Result<String, &'static str> {
+fn json_report(report: &Report, fallbacks: &[String]) -> Result<String, &'static str> {
     let changes: Vec<_> = report.changes.iter().map(difference_json).collect();
-    let value = json!({
+    let mut value = json!({
         "schema_version": report.schema_version,
         "directory": safe_path(&report.directory),
         "budget_bytes": report.budget_bytes,
@@ -130,6 +130,9 @@ fn json_report(report: &Report) -> Result<String, &'static str> {
         "candidate": snapshot_json(&report.candidate),
         "changes": changes,
     });
+    if !fallbacks.is_empty() {
+        value["fallback_names"] = json!(fallbacks);
+    }
     serde_json::to_string_pretty(&value)
         .map(|mut encoded| {
             encoded.push('\n');
@@ -174,7 +177,7 @@ fn has_choice(row: &Row) -> String {
     )
 }
 
-fn text_report(report: &Report) -> String {
+fn text_report(report: &Report, fallbacks: &[String]) -> String {
     let mut out = String::new();
     let _ = writeln!(
         out,
@@ -183,6 +186,9 @@ fn text_report(report: &Report) -> String {
         report.budget_bytes,
         completeness(report.complete)
     );
+    if !fallbacks.is_empty() {
+        let _ = writeln!(out, "Explicit fallback basenames (in order): {}\n", fallbacks.join(", "));
+    }
     for (title, snapshot) in [("Base", &report.base), ("Candidate", &report.candidate)] {
         let _ = writeln!(
             out,
@@ -229,7 +235,8 @@ fn text_report(report: &Report) -> String {
             change_label(ch.visible_prefix_changed)
         );
     }
-    let _ = writeln!(out, "\n{SCOPE}\n{LIMIT}\n{NOTICE}\n{PRIVATE}");
+    let scope = if fallbacks.is_empty() { SCOPE } else { "Projection from explicitly selected committed files with canonical names followed by the supplied fallback list." };
+    let _ = writeln!(out, "\n{scope}\n{LIMIT}\n{NOTICE}\n{PRIVATE}");
     out
 }
 
@@ -290,7 +297,7 @@ fn change_cell(value: Option<bool>) -> String {
     format!("<td>{}</td>", badge(change_label(value), class))
 }
 
-fn html_report(report: &Report) -> String {
+fn html_report(report: &Report, fallbacks: &[String]) -> String {
     let mut out = String::new();
     out.push_str(r#"<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
@@ -314,6 +321,9 @@ fn html_report(report: &Report) -> String {
             if report.complete { "known" } else { "unknown" }
         )
     );
+    if !fallbacks.is_empty() {
+        let _ = write!(out, "<span class=\"badge\">Explicit fallbacks (in order): <code>{}</code></span>", escape(&fallbacks.join(", ")));
+    }
     out.push_str("</div></header><div class=\"grid\">");
     out.push_str(&side_html("Base", &report.base, report.budget_bytes));
     out.push_str(&side_html(
@@ -344,18 +354,24 @@ fn html_report(report: &Report) -> String {
         }
         out.push_str("</tbody></table></div>");
     }
+    let scope = if fallbacks.is_empty() { SCOPE } else { "Projection from explicitly selected committed files with canonical names followed by the supplied fallback list." };
     let _ = write!(
         out,
-        "</section><footer><p>{SCOPE}</p><p>{LIMIT}</p><p>{NOTICE}</p><p>{PRIVATE}</p></footer></main></body></html>\n"
+        "</section><footer><p>{scope}</p><p>{LIMIT}</p><p>{NOTICE}</p><p>{PRIVATE}</p></footer></main></body></html>\n"
     );
     out
 }
 
 pub fn render(report: &Report, format: &str) -> Result<String, &'static str> {
+    render_with_fallbacks(report, format, &crate::projection::FallbackNames::default())
+}
+
+pub fn render_with_fallbacks(report: &Report, format: &str, fallbacks: &crate::projection::FallbackNames) -> Result<String, &'static str> {
+    let fallbacks = fallbacks.as_slice();
     match format {
-        "text" => Ok(text_report(report)),
-        "json" => json_report(report),
-        "html" => Ok(html_report(report)),
+        "text" => Ok(text_report(report, fallbacks)),
+        "json" => json_report(report, fallbacks),
+        "html" => Ok(html_report(report, fallbacks)),
         _ => Err("unsupported report format"),
     }
 }
