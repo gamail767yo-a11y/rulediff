@@ -46,6 +46,15 @@ printf 'regular-next-to-symlink\n' > "$repo/services/link/AGENTS.md"
 printf 'directory marker only\n' > "$repo/services/tree/AGENTS.override.md/README.md"
 printf 'regular-next-to-tree\n' > "$repo/services/tree/AGENTS.md"
 printf 'SYNTHETIC_RULEDIFF_TEXT_CANARY\n' > "$repo/services/canary/AGENTS.md"
+mkdir -p "$repo/services/custom/deep" "$repo/services/custom/blank" "$repo/services/custom/linked"
+printf 'TEAM1234\n' > "$repo/services/custom/TEAM_GUIDE.md"
+printf 'STYLE1\n' > "$repo/services/custom/STYLE.md"
+printf 'CANONICAL\n' > "$repo/services/custom/deep/AGENTS.md"
+printf 'MASKED\n' > "$repo/services/custom/deep/TEAM_GUIDE.md"
+: > "$repo/services/custom/blank/TEAM_GUIDE.md"
+printf 'MASKED-BY-BLANK\n' > "$repo/services/custom/blank/STYLE.md"
+ln -s ../TEAM_GUIDE.md "$repo/services/custom/linked/TEAM_GUIDE.md"
+printf 'MASKED-BY-LINK\n' > "$repo/services/custom/linked/STYLE.md"
 rg -C "$repo" add --all
 rg -C "$repo" commit -q -m 'Baseline public rule fixture'
 
@@ -64,6 +73,8 @@ printf '\t \nbody-edited\n' > "$repo/services/whitespace/AGENTS.md"
 rm "$repo/services/link/AGENTS.override.md"
 printf 'regular-override-replaces-same-fixture-symlink\n' > "$repo/services/link/AGENTS.override.md"
 printf 'SYNTHETIC_RULEDIFF_NEW_TEXT_CANARY\n' > "$repo/services/canary/AGENTS.md"
+printf 'TEAM5678\n' > "$repo/services/custom/TEAM_GUIDE.md"
+printf 'ALTERED BUT MASKED\n' > "$repo/services/custom/deep/TEAM_GUIDE.md"
 rg -C "$repo" add --all
 rg -C "$repo" commit -q -m 'Candidate public rule fixture'
 printf '%s\n' "$repo"

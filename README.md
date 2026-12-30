@@ -154,10 +154,37 @@ repository; RuleDiff itself reads already committed data.
    object IDs. Reports can contain selected repository-relative filenames,
    which may themselves be sensitive.
 
+### Explicit custom fallback names (opt-in)
+
+If a project uses a custom Markdown instruction basename configured in Codex's
+`project_doc_fallback_filenames`, supply that list explicitly, in priority order:
+
+```sh
+rulediff compare --repo /absolute/path/to/your-checkout \
+  --base refs/heads/main --candidate HEAD --directory services/payments \
+  --fallback TEAM_GUIDE.md --fallback STYLE.md --format json
+```
+
+This extends the repository-only projection, not Codex runtime discovery. At
+each level, canonical names still take precedence. Only when both canonical candidates are absent under the model does the
+first present explicit fallback take its place;
+blank regular fallback content masks later fallback names, and unsupported
+entries remain unknown rather than silently falling through. The cumulative
+budget is unchanged. Up to eight names are accepted, each no longer than 64
+ASCII bytes: an alphanumeric initial character, alphanumeric/underscore/hyphen
+stem, lowercase `.md` suffix. Paths, hidden names, case-insensitive duplicates,
+canonical names and Windows device basenames are rejected. This is a restricted
+subset, not the complete accepted Codex configuration language. It never reads
+live config, personal instruction files or agent sessions.
+
+The ordered list appears in text and HTML reports and in the optional
+`fallback_names` JSON field only when used. Default report fields and lookup
+behavior remain unchanged. The selected relative filenames can be sensitive.
+
 This is a deliberately small **repository-only** projection. It does not
 follow instruction-file symlinks or Git submodules. Reports distinguish
 unknown evidence from a definite selection or content change. It does not
-read or guess custom project markers, fallback filenames, personal/global
+read or guess custom project markers, unprovided fallback filenames, personal/global
 configuration, session inputs, agent priority decisions, or branch-specific
 uncommitted edits. It does not normalize or validate the intended meaning of
 instructions.

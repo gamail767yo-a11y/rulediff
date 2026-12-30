@@ -6,7 +6,11 @@ static NEXT: AtomicUsize = AtomicUsize::new(0);
 struct Fixture(PathBuf);
 impl Fixture {
     fn new(format: &str) -> Self {
-        let dir = std::env::temp_dir().join(format!(
+        // Only normalize the test harness's own temporary parent, not a checkout under test.
+        let system_tmp = std::env::temp_dir()
+            .canonicalize()
+            .expect("physical temp directory");
+        let dir = system_tmp.join(format!(
             "rulediff-test-{}-{}",
             std::process::id(),
             NEXT.fetch_add(1, Ordering::Relaxed)

@@ -178,3 +178,23 @@ fn duplicate_and_conflicting_gates_fail_without_a_report() {
         assert_eq!(result.stderr.as_slice(), b"rulediff: invalid arguments; use --help\n");
     }
 }
+
+#[test]
+fn visible_drift_gate_honors_explicit_fallbacks_and_their_budget() {
+    let f = Fixture::new();
+    f.git(&["checkout", "-q", "-b", "custom-only", BASE]);
+    fs::write(f.repo.join("services/custom/TEAM_GUIDE.md"), "TEAM5678\n").unwrap();
+    f.git(&["add", "--all"]);
+    f.git(&["commit", "-q", "-m", "Custom-only visible change"]);
+    let custom = "refs/heads/custom-only";
+    for (budget, expected) in [(50, 1), (16, 0)] {
+        let plain = f.run(BASE, custom, "services/custom", budget, "json", &["--fallback", "TEAM_GUIDE.md"]);
+        let gated = f.run(BASE, custom, "services/custom", budget, "json", &["--fallback", "TEAM_GUIDE.md", GATE]);
+        assert_eq!(plain.status.code(), Some(0));
+        assert_eq!(gated.status.code(), Some(expected));
+        assert_eq!(plain.stdout, gated.stdout);
+        let report: Value = serde_json::from_slice(&gated.stdout).unwrap();
+        assert_eq!(report["fallback_names"], serde_json::json!(["TEAM_GUIDE.md"]));
+    }
+    f.expect(BASE, custom, "services/custom", 50, "json", 0);
+}

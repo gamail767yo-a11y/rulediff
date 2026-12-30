@@ -7,6 +7,41 @@ pub const MAX_BUDGET: usize = 1_048_576;
 pub const REGULAR: &str = "AGENTS.md";
 pub const OVERRIDE: &str = "AGENTS.override.md";
 
+/// A deliberately restricted opt-in subset of Codex fallback basenames.
+#[derive(Default)]
+pub struct FallbackNames(Vec<String>);
+
+impl FallbackNames {
+    pub fn push(&mut self, name: String) -> Result<(), &'static str> {
+        const INVALID: &str = "expected up to eight distinct plain Markdown fallback basenames";
+        let Some(stem) = name.strip_suffix(".md") else {
+            return Err(INVALID);
+        };
+        let upper = stem.to_ascii_uppercase();
+        let reserved = matches!(upper.as_str(), "CON" | "PRN" | "AUX" | "NUL")
+            || (upper.len() == 4 && (upper.starts_with("COM") || upper.starts_with("LPT"))
+                && upper.as_bytes()[3].is_ascii_digit());
+        if self.0.len() >= 8
+            || stem.is_empty()
+            || name.len() > 64
+            || !stem.as_bytes()[0].is_ascii_alphanumeric()
+            || !stem.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')
+            || reserved
+            || name.eq_ignore_ascii_case(REGULAR)
+            || name.eq_ignore_ascii_case(OVERRIDE)
+            || self.0.iter().any(|existing| existing.eq_ignore_ascii_case(&name))
+        {
+            return Err(INVALID);
+        }
+        self.0.push(name);
+        Ok(())
+    }
+
+    pub fn as_slice(&self) -> &[String] {
+        &self.0
+    }
+}
+
 /// "." represents root. Other paths are bounded, canonical relative Git paths.
 pub fn directory_chain(directory: &str) -> Result<Vec<String>, &'static str> {
     const INVALID: &str = "expected a supported repository-relative directory";
@@ -81,6 +116,16 @@ impl Observation {
 pub fn project<E>(
     directories: &[String],
     budget: usize,
+    directory_kind: impl FnMut(&str) -> Result<Directory, E>,
+    document: impl FnMut(&str, usize) -> Result<Doc, E>,
+) -> Result<Projected, E> {
+    project_with_fallbacks(directories, budget, &FallbackNames::default(), directory_kind, document)
+}
+
+pub fn project_with_fallbacks<E>(
+    directories: &[String],
+    budget: usize,
+    fallbacks: &FallbackNames,
     mut directory_kind: impl FnMut(&str) -> Result<Directory, E>,
     mut document: impl FnMut(&str, usize) -> Result<Doc, E>,
 ) -> Result<Projected, E> {
@@ -133,7 +178,7 @@ pub fn project<E>(
             },
         )?;
         row.regular_present = base_doc != Doc::Missing;
-        let selected = if row.override_present {
+        let mut selected = if row.override_present {
             row.path = Some(override_path);
             override_doc
         } else if row.regular_present {
@@ -142,6 +187,18 @@ pub fn project<E>(
         } else {
             Doc::Missing
         };
+
+        if selected == Doc::Missing {
+            for fallback in fallbacks.as_slice() {
+                let path = join(directory, fallback);
+                let doc = document(&path, prefix_limit)?;
+                if doc != Doc::Missing {
+                    row.path = Some(path);
+                    selected = doc;
+                    break;
+                }
+            }
+        }
 
         let observation = match selected {
             Doc::Missing => Observation::unseen(row.state),

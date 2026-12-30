@@ -651,3 +651,80 @@ fn duplicate_gate_flag_is_an_input_error_before_any_report() {
     assert_eq!(Some(2), result.status.code());
     assert!(result.stdout.is_empty());
 }
+
+
+#[test]
+fn explicit_fallbacks_project_custom_names_without_reading_runtime_config() {
+    let f = Fixture::new();
+    let dir = "services/custom";
+    let default = f.json(dir, Some(50));
+    assert!(default.get("fallback_names").is_none());
+    assert_eq!(default["candidate"]["rows"][2]["state"], "absent");
+
+    let run = |dir: &str, budget: usize, order: &[&str], format: &str| {
+        let mut cli = f.command(BASE, CANDIDATE, dir, Some(budget), format);
+        for name in order { cli.args(["--fallback", name]); }
+        cli.output().unwrap()
+    };
+    let order = ["TEAM_GUIDE.md", "STYLE.md"];
+    let projected = as_json(run(dir, 50, &order, "json"));
+    assert_eq!(projected["fallback_names"], serde_json::json!(order));
+    assert_eq!(projected["candidate"]["rows"][2]["path"], "services/custom/TEAM_GUIDE.md");
+    assert_eq!(projected["candidate"]["rows"][2]["loaded_bytes"], 9);
+    assert_eq!(named(&projected["changes"], dir).unwrap()["visible_prefix_changed"], true);
+
+    let reverse = as_json(run(dir, 50, &["STYLE.md", "TEAM_GUIDE.md"], "json"));
+    assert_eq!(reverse["candidate"]["rows"][2]["path"], "services/custom/STYLE.md");
+    assert!(named(&reverse["changes"], dir).is_none());
+    let clipped = as_json(run(dir, 16, &order, "json"));
+    assert_eq!(clipped["candidate"]["rows"][2]["loaded_bytes"], 4);
+    assert_eq!(clipped["candidate"]["rows"][2]["truncated"], true);
+    assert_eq!(named(&clipped["changes"], dir).unwrap()["visible_prefix_changed"], false);
+
+    let deep = as_json(run("services/custom/deep", 50, &order, "json"));
+    assert_eq!(deep["candidate"]["rows"][3]["path"], "services/custom/deep/AGENTS.md");
+    assert!(named(&deep["changes"], "services/custom/deep").is_none());
+
+    let blank = as_json(run("services/custom/blank", 50, &order, "json"));
+    assert_eq!(blank["candidate"]["rows"][3]["path"], "services/custom/blank/TEAM_GUIDE.md");
+    assert_eq!(blank["candidate"]["rows"][3]["state"], "blank");
+    let linked = as_json(run("services/custom/linked", 50, &order, "json"));
+    assert_eq!(linked["candidate"]["rows"][3]["path"], "services/custom/linked/TEAM_GUIDE.md");
+    assert_eq!(linked["candidate"]["rows"][3]["state"], "unsupported");
+    assert_eq!(linked["complete"], false);
+
+    for (scope, budget, expected) in [(dir, 16, 1), (dir, 50, 0), ("services/custom/linked", 50, 3)] {
+        let output = f.command(BASE, CANDIDATE, scope, Some(budget), "json")
+            .args(["--fallback", "TEAM_GUIDE.md", "--fallback", "STYLE.md", "--check-budget"])
+            .output().unwrap();
+        assert_eq!(output.status.code(), Some(expected));
+        assert!(!output.stdout.is_empty());
+    }
+
+    for format in ["json", "text", "html"] {
+        let output = run(dir, 50, &order, format);
+        assert!(output.status.success());
+        let stdout = String::from_utf8(output.stdout).unwrap();
+        assert!(stdout.contains("TEAM_GUIDE.md"));
+        assert!(stdout.contains("STYLE.md"));
+        assert!(!stdout.contains("TEAM1234") && !stdout.contains("TEAM5678"));
+    }
+}
+
+#[test]
+fn explicit_fallbacks_reject_unsafe_names_and_duplicates_before_report() {
+    let f = Fixture::new();
+    for args in [
+        vec!["../TEAM.md"], vec!["sub/TEAM.md"], vec!["C:TEAM.md"],
+        vec![".hidden.md"], vec!["AGENTS.md"], vec!["agents.md"],
+        vec!["AGENTS.override.md"], vec!["CON.md"], vec!["notes.txt"],
+        vec![r"sub\TEAM.md"], vec!["TEAM.md", "team.md"],
+        vec!["A.md","B.md","C.md","D.md","E.md","F.md","G.md","H.md","I.md"],
+    ] {
+        let mut cli = f.command(BASE, CANDIDATE, ".", None, "json");
+        for name in args { cli.args(["--fallback", name]); }
+        let output = cli.output().unwrap();
+        assert_eq!(output.status.code(), Some(2));
+        assert!(output.stdout.is_empty());
+    }
+}

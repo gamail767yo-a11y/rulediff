@@ -38,7 +38,9 @@ Only the opt-in exit status and a fixed stderr diagnostic change. The
 report includes repository-relative file names, not instruction text or
 object IDs; review it before sharing. An unsupported symlink or other
 incomplete projection returns 3 even if a known earlier contribution differs.
-No new report fields are added. This option is mutually exclusive with
+The gate adds no new report fields. If explicit `--fallback` basenames are
+supplied, the gate evaluates that same opt-in projection (including the
+existing fallback metadata), not the default-name projection. This option is mutually exclusive with
 `--check-budget`; use separate checks when both policies matter.
 
 The [long AGENTS.md user report](https://github.com/openai/codex/issues/43075)
