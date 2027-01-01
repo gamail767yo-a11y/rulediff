@@ -2,7 +2,7 @@
 
 **[▶ Watch the short video walkthrough (MP4)](https://github.com/gamail767yo-a11y/rulediff/releases/download/v0.2.0/rulediff-motion.mp4)**
 
-[View the recorded comparison — no installation](https://gamail767yo-a11y.github.io/rulediff/) · [Download latest release](https://github.com/gamail767yo-a11y/rulediff/releases/latest)
+[View the recorded comparison — no installation](https://gamail767yo-a11y.github.io/rulediff/) · [**Download v0.2.0 — Linux x86-64**](https://github.com/gamail767yo-a11y/rulediff/releases/tag/v0.2.0) · [Quickstart without Rust](#try-the-published-linux-cli)
 
 **Review which repository instructions would change for a chosen directory.**
 
@@ -29,6 +29,41 @@ The committed synthetic fixture for `services/editor/src/component` makes two ea
 | Deeper levels | no bytes left | no bytes left |
 
 A raw Git diff identifies edited files; RuleDiff explains which selected source and visible prefix differ in the chosen scope. This table summarizes the **included synthetic fixture**, not a live agent run. [Reproduce it](#try-it-on-the-synthetic-calibration-repository) · [Fixture details](fixtures/README.md) · [Independent comparison](docs/comparison.md).
+
+## Try the published Linux CLI
+
+No Rust compiler is required for the published **v0.2.0 Linux x86-64** archive. You need Git and compatible Linux system libraries. The development source is v0.2.1; not every development option is in this published binary. No macOS, Windows or ARM binary is included in v0.2.0.
+
+1. In a new empty directory, download the [binary archive](https://github.com/gamail767yo-a11y/rulediff/releases/download/v0.2.0/rulediff-linux-x86_64.tar.gz) and its [SHA-256 file](https://github.com/gamail767yo-a11y/rulediff/releases/download/v0.2.0/rulediff-linux-x86_64.tar.gz.sha256). Run:
+
+   ```sh
+   sha256sum -c rulediff-linux-x86_64.tar.gz.sha256 && \
+     tar -xzf rulediff-linux-x86_64.tar.gz && \
+     ./rulediff --version
+   ```
+
+   Stop if the checksum fails. The expected version is `rulediff 0.2.0`. The archive contains the executable, README and license; the source tree contains the full calibration fixture.
+
+2. Still in that fresh directory, try a comparison on a tiny, disposable repository. These commands create two local commits in a new directory named `sample`, use invented instructions, and do not modify an existing project or its Git configuration.
+
+   ```sh
+   (
+     set -eu
+     mkdir sample
+     git -C sample init -q --template= --initial-branch=rulediff-demo
+     printf 'Run tests.\n' > sample/AGENTS.md
+     git -C sample add AGENTS.md
+     git -C sample -c user.name=RuleDiff-Demo -c user.email=demo@example.invalid -c commit.gpgsign=false commit -qm baseline
+     git -C sample branch baseline
+     printf 'Run tests first.\n' > sample/AGENTS.md
+     git -C sample add AGENTS.md
+     git -C sample -c user.name=RuleDiff-Demo -c user.email=demo@example.invalid -c commit.gpgsign=false commit -qm candidate
+     git -C sample branch candidate
+     ./rulediff compare --repo "$(pwd -P)/sample" --base refs/heads/baseline --candidate refs/heads/candidate --directory . --format json
+   )
+   ```
+
+   Expect `complete: true` with one change: `raw_content_changed` and `visible_prefix_changed` are true; selected path and state stay the same. Neither instruction string is emitted. This is a static synthetic comparison, not proof of what an active coding agent loaded.
 
 ## Build from source
 
